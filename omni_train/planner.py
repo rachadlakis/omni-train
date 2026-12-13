@@ -107,6 +107,9 @@ class ModelSpec:
     learned_positions: int = 0   # learned position-embedding rows (OPT/GPT-2/BERT)
     params_override: int | None = None
     source: str = "estimate"     # preset | hf-config | custom | estimate
+    shared_ffn: int = 0          # MoE: total width of the shared expert(s) every token passes through
+    dense_layers: int = 0        # MoE: leading layers with a plain FFN instead of experts (DeepSeek, Ergo)
+    dense_ffn: int = 0           # width of that plain FFN (0: same as ffn)
 
     @property
     def hd(self) -> int:
@@ -120,28 +123,44 @@ class ModelSpec:
     def attn_params(self) -> int:
         return 2 * self.hidden * self.heads * self.hd + 2 * self.hidden * self.kv_heads * self.hd
 
+    def _mlp(self, width: int) -> int:
+        return self.hidden * width * (3 if self.gated_mlp else 2)
+
+    @property
+    def expert_params(self) -> int:
+        """One routed expert (or the whole FFN of a dense model)."""
+        return self._mlp(self.ffn)
+
     @property
     def mlp_params(self) -> int:
-        per_expert = self.hidden * self.ffn * (3 if self.gated_mlp else 2)
-        return per_expert * max(1, self.num_experts) + (self.hidden * self.num_experts if self.num_experts else 0)
+        """The FFN of a typical layer: every routed expert, the router and the shared expert."""
+        if not self.num_experts:
+            return self.expert_params
+        return self.expert_params * self.num_experts + self.hidden * self.num_experts + self._mlp(self.shared_ffn)
 
     @property
     def layer_params(self) -> int:
+        """A typical layer (an MoE layer for MoE models: the largest one, what FSDP gathers)."""
         return self.attn_params + self.mlp_params + 2 * self.hidden
+
+    @property
+    def moe_layers(self) -> int:
+        return self.layers - self.dense_layers if self.num_experts else 0
 
     @property
     def params(self) -> int:
         if self.params_override:
             return self.params_override
-        return self.embed_params + self.layers * self.layer_params + self.hidden
+        dense = self.dense_layers if self.num_experts else 0
+        dense_layer = self.attn_params + self._mlp(self.dense_ffn or self.ffn) + 2 * self.hidden
+        return self.embed_params + (self.layers - dense) * self.layer_params + dense * dense_layer + self.hidden
 
     @property
     def active_params(self) -> int:
         """Params touched per token (MoE routes each token through top_k experts)."""
         if not self.num_experts:
             return self.params
-        per_expert = self.hidden * self.ffn * (3 if self.gated_mlp else 2)
-        idle = per_expert * (self.num_experts - max(1, self.top_k)) * self.layers
+        idle = self.expert_params * (self.num_experts - max(1, self.top_k)) * self.moe_layers
         return self.params - idle
 
     @property
@@ -320,6 +339,17 @@ def spec_from_hf_config(cfg: dict, name: str = "") -> ModelSpec:
     gated = arch in GATED_ARCHS or "glu" in act
     learned = int(pick("max_position_embeddings", "n_positions", default=0)) if arch in {"opt", "gpt2", "bert", "roberta", "distilbert", "gpt_neo"} else 0
     experts = int(pick("num_local_experts", "num_experts", "n_routed_experts", default=0) or 0)
+    shared = dense_layers = dense_ffn = 0
+    if experts:
+        # DeepSeek / Qwen-MoE / Ergo: intermediate_size is the plain FFN, moe_intermediate_size one expert
+        dense_ffn = int(pick("first_dense_intermediate_size", "intermediate_size", default=0) or 0)
+        ffn = int(pick("moe_intermediate_size", default=ffn) or ffn)
+        shared = int(pick("shared_intermediate_size", "shared_expert_intermediate_size", default=0) or 0)
+        if not shared and cfg.get("n_shared_experts"):
+            shared = int(cfg["n_shared_experts"]) * ffn
+        only = cfg.get("mlp_only_layers")
+        dense_layers = int(pick("num_dense_blocks", "first_k_dense_replace", default=0) or 0) or \
+            (len(only) if isinstance(only, list) else 0)
     return ModelSpec(
         name=name or str(cfg.get("_name_or_path", "")), layers=L, hidden=h, heads=heads,
         kv_heads=kv, ffn=ffn, vocab=V, gated_mlp=gated,
@@ -327,7 +357,27 @@ def spec_from_hf_config(cfg: dict, name: str = "") -> ModelSpec:
         head_dim=cfg.get("head_dim"), num_experts=experts,
         top_k=int(pick("num_experts_per_tok", "top_k", default=2 if experts else 0) or 0),
         learned_positions=learned, source="hf-config",
+        shared_ffn=shared, dense_layers=dense_layers, dense_ffn=dense_ffn if dense_layers else 0,
     )
+
+
+# Models too new for the installed transformers, from their config.json (offline, and correct even
+# when AutoConfig does not know the model_type). Ergo: huggingface.co/Amazon-FMR/Ergo, 1,105.55B params.
+_CONFIG_PRESETS = {
+    ("Amazon-FMR/Ergo", "Amazon-FMR/Ergo-bf16", "Amazon-FMR/Ergo-mxfp8"): {
+        "model_type": "ergo", "hidden_size": 8192, "num_hidden_layers": 64, "num_attention_heads": 64,
+        "num_key_value_heads": 8, "head_dim": 128, "intermediate_size": 4096, "moe_intermediate_size": 4096,
+        "first_dense_intermediate_size": 32768, "num_dense_blocks": 1, "shared_intermediate_size": 8192,
+        "num_experts": 256, "num_experts_per_tok": 8, "vocab_size": 262144, "tie_word_embeddings": False,
+    },
+}
+for _names, _cfg in _CONFIG_PRESETS.items():
+    for _name in _names:
+        PRESETS[_name.lower()] = replace(spec_from_hf_config(_cfg, _name), source="preset")
+
+
+class UnknownModelError(ValueError):
+    """The model's size cannot be told: no preset, no readable config.json, no size in the name."""
 
 
 def spec_from_custom(args: dict) -> ModelSpec:
@@ -393,7 +443,13 @@ def resolve_spec(model_name: str, model_type: str = "llm", custom_args: dict | N
     if preset:
         return preset
     guess = params_from_name(model_name)
-    return spec_from_params(guess or 350_000_000, model_name)
+    if guess is None:
+        # never plan a guess: a 1T model without a size in its name would "fit on one GPU"
+        raise UnknownModelError(
+            f"Cannot tell the size of {model_name or 'the model'!r}: its config.json could not be read "
+            "(offline and not cached, gated without HF_TOKEN, or not on the Hub) and the name has no size "
+            "such as 7B. Set HF_TOKEN or download the model first, or give the size (planner: --params).")
+    return spec_from_params(guess, model_name)
 
 
 # ---------------------------------------------------------------------------
@@ -405,7 +461,8 @@ def lora_trainable_params(m: ModelSpec, r: int) -> int:
     q = m.hidden + m.heads * m.hd
     kv = 2 * (m.hidden + m.kv_heads * m.hd)
     o = m.heads * m.hd + m.hidden
-    mlp = (m.hidden + m.ffn) * (3 if m.gated_mlp else 2) * max(1, m.num_experts)
+    proj = 3 if m.gated_mlp else 2
+    mlp = (m.hidden + m.ffn) * proj * max(1, m.num_experts) + ((m.hidden + m.shared_ffn) * proj if m.shared_ffn else 0)
     return r * (q + kv + o + mlp) * m.layers
 
 
@@ -419,8 +476,7 @@ def _states(m: ModelSpec, w: Workload, lay: Layout) -> dict:
             emb_rows = m.vocab * m.hidden * (2 if lay.pp == 1 and not m.tied_embeddings else 1)
             local = (stage_layers * m.layer_params + emb_rows) / lay.tp
             if m.num_experts and lay.ep > 1:
-                expert = m.hidden * m.ffn * (3 if m.gated_mlp else 2)
-                local -= stage_layers * expert * m.num_experts * (1 - 1 / lay.ep) / lay.tp
+                local -= stage_layers * m.expert_params * m.num_experts * (1 - 1 / lay.ep) / lay.tp
             opt_div = lay.dp if lay.zero1 else 1
             return {"weights": 4 * local, "gradients": 4 * local, "optimizer": 8 * local / opt_div}
         if lay.strategy == "fsdp":
@@ -452,7 +508,7 @@ def _activations(m: ModelSpec, w: Workload, lay: Layout) -> dict:
     seq = w.seq_len / lay.cp
     rows = w.rows
     tokens = rows * seq
-    ffn_eff = m.ffn * (max(1, m.top_k) if m.num_experts else 1)
+    ffn_eff = m.ffn * max(1, m.top_k) + m.shared_ffn if m.num_experts else m.ffn
     split = 4 * m.hidden + (3 if m.gated_mlp else 2) * ffn_eff      # qkv/attn-out/MLP: TP-split
     replicated = 4 * m.hidden                                        # norms + residuals: split by SP only
     tp_split = split / lay.tp
@@ -846,6 +902,10 @@ def plan(m: ModelSpec, w: Workload, c: Cluster, data: dict | None = None,
         notes.append(f"5D layouts not considered: {why_not_5d}.")
     if m.source == "estimate":
         notes.append("Architecture inferred from the model name; load its config for a sharper estimate.")
+    if m.num_experts and not m.five_d_ready and N > 1:
+        notes.append(f"Expert parallelism exists only under strategy: 5d, which does not load '{m.arch}' models: "
+                     f"FSDP gathers all {m.num_experts} experts of a layer ({gb_text(2 * m.layer_params / GB)} in bf16) "
+                     "on every GPU.")
     if w.model_type in {"vision", "yolo", "vlm", "encoder", "seq2seq"}:
         notes.append("The memory model is built for causal language models; take this as a rough guide.")
     if not c.speed_known:
@@ -1289,10 +1349,12 @@ def main(argv=None) -> None:
     if a.params:
         m = spec_from_params(int(a.params * 1e9), name)
     else:
-        m = resolve_spec(name, w.model_type, cfg.get("custom_transformer_args"))
-        if m.source == "estimate":                  # not a preset: read the model's own config.json
-            from omni_train import advisor
+        from omni_train import advisor               # preset, else the model's own config.json, else its name
+        from omni_train.planner import UnknownModelError as unknown   # not __main__'s copy of the class
+        try:
             m = advisor.model_spec({**cfg, "model_name": name, "model_type": w.model_type})
+        except unknown as e:
+            ap.error(str(e))
     try:
         c = cluster_from_names(a.gpu, a.gpu_mem, a.gpus, a.nodes)
     except ValueError as e:

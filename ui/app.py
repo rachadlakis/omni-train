@@ -1082,7 +1082,10 @@ async def inspect_model(name: str = Query(..., description="Hugging Face model i
                         model_type: str = Query("llm")):
     """Architecture summary of a model (presets offline, otherwise its config.json)."""
     from starlette.concurrency import run_in_threadpool
-    spec = await run_in_threadpool(_model_spec, {"model_name": name, "model_type": model_type})
+    try:
+        spec = await run_in_threadpool(_model_spec, {"model_name": name, "model_type": model_type})
+    except planner.UnknownModelError as e:
+        raise HTTPException(404, str(e))
     return spec.to_dict()
 
 

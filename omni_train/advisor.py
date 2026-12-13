@@ -75,24 +75,46 @@ def detect_cluster(limit: int | None = None) -> planner.Cluster | None:
 _HF_CONFIGS: dict[str, dict | None] = {}
 
 
+def _raw_config(model_name: str, token: str | None, local_only: bool) -> dict | None:
+    """config.json as plain JSON: works for a model_type the installed transformers does not know."""
+    if os.path.isdir(model_name):
+        path = os.path.join(model_name, "config.json")
+    else:
+        from huggingface_hub import hf_hub_download
+        path = hf_hub_download(model_name, "config.json", token=token, local_files_only=local_only)
+    with open(path) as f:
+        cfg = json.load(f)
+    return cfg if isinstance(cfg, dict) else None
+
+
 def hf_config(model_name: str, token: str | None = None) -> dict | None:
-    """config.json of a Hub model or a local folder: cache first, then the Hub (unless offline)."""
+    """config.json of a Hub model or a local folder: cache first, then the Hub (unless offline).
+    AutoConfig first (it fills defaults the file leaves out), then the raw file, for models newer
+    than the installed transformers (Amazon Ergo on transformers 5.8)."""
     if not model_name or model_name in _HF_CONFIGS:
         return _HF_CONFIGS.get(model_name)
     result = None
+    token = token or os.environ.get("HF_TOKEN") or None
     try:
         from transformers import AutoConfig
-        token = token or os.environ.get("HF_TOKEN") or None
-        for local_only in (True, False):
-            if not local_only and os.environ.get("HF_HUB_OFFLINE") == "1":
-                break
+    except Exception:
+        AutoConfig = None
+    for local_only in (True, False):
+        if not local_only and os.environ.get("HF_HUB_OFFLINE") == "1":
+            break
+        for read in ((lambda lo: AutoConfig.from_pretrained(model_name, token=token, local_files_only=lo).to_dict())
+                     if AutoConfig else None,
+                     lambda lo: _raw_config(model_name, token, lo)):
+            if read is None:
+                continue
             try:
-                result = AutoConfig.from_pretrained(model_name, token=token, local_files_only=local_only).to_dict()
-                break
+                result = read(local_only)
             except Exception:
                 continue
-    except Exception:
-        result = None
+            if result:
+                break
+        if result:
+            break
     _HF_CONFIGS[model_name] = result
     return result
 
@@ -405,7 +427,11 @@ def preflight(cfg: dict, world: int = 1) -> str | None:
     cluster = detect_cluster()
     if cluster is None:
         return None
-    spec, work = model_spec(cfg), planner.workload_from_config(cfg)
+    try:
+        spec = model_spec(cfg)
+    except planner.UnknownModelError:
+        return None
+    work = planner.workload_from_config(cfg)
     if spec.source == "estimate":
         return None
     cluster.nodes = max(1, -(-world // cluster.gpus_per_node))

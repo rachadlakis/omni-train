@@ -340,3 +340,27 @@ def test_preflight_warns_only_when_it_does_not_fit(monkeypatch):
     assert advisor.preflight(cfg(strategy="ddp", model_name="some/unknown-70b"), world=8) is None    # only a guess
     monkeypatch.setattr(advisor, "detect_cluster", lambda limit=None: None)
     assert advisor.preflight(cfg(strategy="ddp"), world=8) is None
+
+
+def test_hf_config_reads_a_model_type_transformers_does_not_know(tmp_path, monkeypatch):
+    """AutoConfig refuses unknown model types (Ergo on transformers 5.8); the raw config.json still counts."""
+    folder = tmp_path / "new-arch-model"
+    folder.mkdir()
+    raw = {"model_type": "omni-test-unknown-arch", "hidden_size": 64, "num_hidden_layers": 2,
+           "num_attention_heads": 4, "intermediate_size": 128, "vocab_size": 100}
+    (folder / "config.json").write_text(json.dumps(raw))
+    monkeypatch.setattr(advisor, "_HF_CONFIGS", {})
+    assert advisor.hf_config(str(folder)) == raw
+    spec = advisor.model_spec({"model_name": str(folder), "model_type": "llm"})
+    assert spec.source == "hf-config" and spec.layers == 2
+
+
+def test_unknown_model_size(monkeypatch):
+    """No config, no preset, no size in the name: planning refuses, preflight stays a warning-only no-op."""
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setattr(advisor, "_HF_CONFIGS", {})
+    c = cfg(model_name="some-org/mystery-model")
+    with pytest.raises(P.UnknownModelError):
+        advisor.advise(c, H100x8)
+    monkeypatch.setattr(advisor, "detect_cluster", lambda limit=None: H100x8)
+    assert advisor.preflight({**c, "strategy": "ddp"}, world=8) is None

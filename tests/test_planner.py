@@ -433,3 +433,68 @@ def test_nothing_fits_at_any_size_says_so():
     r = P.plan(m, P.Workload(batch_size=1, seq_len=1_048_576, method="qlora"), H100x8)
     assert r["verdict"] == "infeasible" and not r["suggestions"]
     assert "Nothing up to 1,024 GPUs fits" in r["notes"][0]
+
+
+# --- MoE configs the planner must read right (shared experts, dense first layers, expert width) ---
+
+ERGO_CONFIG = {  # huggingface.co/Amazon-FMR/Ergo config.json (the fields the planner reads)
+    "model_type": "ergo", "hidden_size": 8192, "num_hidden_layers": 64, "num_attention_heads": 64,
+    "num_key_value_heads": 8, "head_dim": 128, "intermediate_size": 4096, "moe_intermediate_size": 4096,
+    "first_dense_intermediate_size": 32768, "num_dense_blocks": 1, "shared_intermediate_size": 8192,
+    "num_experts": 256, "num_experts_per_tok": 8, "vocab_size": 262144, "tie_word_embeddings": False,
+    "rope_theta": 1e6, "local_attention_window": 512, "global_attention_every_n_layers": 4,
+}
+
+
+def test_ergo_config_matches_the_hub_parameter_count():
+    spec = P.spec_from_hf_config(ERGO_CONFIG, "Amazon-FMR/Ergo")
+    assert spec.params == pytest.approx(1_105_550_933_760, rel=0.005)     # Hub safetensors total
+    assert spec.active_params == pytest.approx(55e9, rel=0.05)            # model card: 55B active
+    assert (spec.shared_ffn, spec.dense_layers, spec.dense_ffn, spec.gated_mlp) == (8192, 1, 32768, False)
+
+
+@pytest.mark.parametrize("name", ["Amazon-FMR/Ergo", "Amazon-FMR/Ergo-bf16", "amazon-fmr/ergo-mxfp8"])
+def test_ergo_preset_works_offline(name):
+    spec = P.resolve_spec(name)
+    assert spec.source == "preset" and spec.params == P.spec_from_hf_config(ERGO_CONFIG).params
+    assert not spec.five_d_ready
+
+
+def test_a_trillion_parameter_moe_never_fits_one_gpu():
+    """The bug this guards: an unreadable config fell back to a 350M guess -> "Fits on one GPU"."""
+    spec = P.resolve_spec("Amazon-FMR/Ergo-bf16")
+    for method in ("full", "lora", "qlora"):
+        r = P.plan(spec, P.Workload(method=method, seq_len=4096), P.Cluster(gpu_mem_gb=192, gpus_per_node=8, gpu_name="b200"))
+        assert r["verdict"] == "infeasible", method
+    r = P.plan(spec, P.Workload(method="lora"), H100x8)
+    assert any("Expert parallelism exists only under strategy: 5d" in n for n in r["notes"])
+
+
+def test_moe_expert_width_is_moe_intermediate_size():
+    """Qwen3-30B-A3B: intermediate_size (6144) is not the expert width (768); reading it gave ~230B."""
+    cfg = {"model_type": "qwen3_moe", "hidden_size": 2048, "num_hidden_layers": 48, "num_attention_heads": 32,
+           "num_key_value_heads": 4, "head_dim": 128, "intermediate_size": 6144, "moe_intermediate_size": 768,
+           "num_experts": 128, "num_experts_per_tok": 8, "vocab_size": 151936, "tie_word_embeddings": False,
+           "hidden_act": "silu"}
+    spec = P.spec_from_hf_config(cfg)
+    assert spec.params == pytest.approx(30.5e9, rel=0.02)
+    assert spec.active_params == pytest.approx(3.3e9, rel=0.05)
+
+
+def test_deepseek_shared_experts_and_dense_first_layers():
+    """DeepSeek-V3: 1 shared expert of moe width, 3 dense layers of intermediate_size (MLA is not modelled)."""
+    cfg = {"model_type": "deepseek_v3", "hidden_size": 7168, "num_hidden_layers": 61, "num_attention_heads": 128,
+           "num_key_value_heads": 128, "intermediate_size": 18432, "moe_intermediate_size": 2048,
+           "n_routed_experts": 256, "n_shared_experts": 1, "first_k_dense_replace": 3, "num_experts_per_tok": 8,
+           "vocab_size": 129280, "tie_word_embeddings": False}
+    spec = P.spec_from_hf_config(cfg)
+    assert (spec.shared_ffn, spec.dense_layers, spec.dense_ffn) == (2048, 3, 18432)
+    assert spec.params == pytest.approx(671e9, rel=0.03)
+    assert spec.active_params == pytest.approx(37e9, rel=0.06)
+
+
+def test_unknown_size_is_an_error_not_a_guess():
+    with pytest.raises(P.UnknownModelError, match="Cannot tell the size"):
+        P.resolve_spec("some-org/mystery-model")
+    assert P.resolve_spec("some-org/mystery-7B").params == 7e9               # a size in the name still works
+    assert P._reward_model_params("some-org/mystery-model") == 0.0
