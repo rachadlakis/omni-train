@@ -466,6 +466,7 @@ omni-train/
 
 | File | Purpose |
 | --- | --- |
+| [`docs/STATUS.md`](docs/STATUS.md) | What is done and where to continue |
 | [`docs/GUIDE.md`](docs/GUIDE.md) | Beginner setup and usage |
 | [`docs/TECHNICAL.md`](docs/TECHNICAL.md) | Distributed internals and architecture |
 | [`docs/5D_PARALLELISM.md`](docs/5D_PARALLELISM.md) | `strategy: 5d`: layouts, rules, how each dimension works |
