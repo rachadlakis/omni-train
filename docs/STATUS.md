@@ -44,7 +44,6 @@ Tests: 635 unit tests, 16 e2e tests (the real `train.py` on CPU) and the `-m dis
 
 ## 4. Known small issues
 
-- `README.md` → Documentation links `docs/GUIDE.md`, which now lives in `docs/archived/GUIDE.md`. Either fix the link or drop the row.
 - `docs/archived/OMNI-Train Field Guide.html` uses the paths from before the `omni_train/` package move (stale, archived).
 - `ui/app.py` and `ui/queue.py` use CRLF line endings. Keep them when editing.
 
