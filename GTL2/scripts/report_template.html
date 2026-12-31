@@ -66,9 +66,9 @@ html{scroll-padding-top:20px}
 <header class="band">
 <div class="wrap hero">
 <div>
-<span class="tab">GTL experiment 3 · 31 December 2026</span>
+<span class="tab">GTL experiment · 31 December 2026</span>
 <h1 id="headline">Guidance helps only when the scouts learned the same topic</h1>
-<div id="lede"><p class="lede">Both guidance matrices were built with the same recipe this time: six scouts, 500 steps, about 1,000 texts each. Guidance from maths scouts beat plain fine-tuning in all 9 runs (3 seeds × 3 data sizes): 0.075 lower loss with 5 texts, 0.057 with 50, 0.012 with 200. Guidance from six other topics did not help: it lost to plain fine-tuning at every size and was no better than a random mask.</p>
+<div id="lede"><p class="lede">Both guidance matrices were built with the same recipe: six scouts, 500 steps, about 1,000 texts each. Guidance from maths scouts beat plain fine-tuning in all 9 runs (3 seeds × 3 data sizes): 0.075 lower loss with 5 texts, 0.057 with 50, 0.012 with 200. Guidance from six other topics did not help: it lost to plain fine-tuning at every size and was no better than a random mask.</p>
 <p class="mute">SmolLM2-135M, full fine-tuning on DeepMind Mathematics with 5, 50 or 200 training texts. 3 seeds per run, each seed with different training texts.</p></div>
 <div class="figs" id="figs"><div><b>−0.075</b><span>loss vs plain training, 5 texts, maths guidance</span></div><div><b>−0.057</b><span>same, 50 texts</span></div><div><b>9 / 9</b><span>runs where maths guidance won</span></div></div>
 </div>
@@ -89,8 +89,7 @@ html{scroll-padding-top:20px}
 <div>
 <h2>The question</h2>
 <div id="question-text"><p>The idea tested here: build a guidance matrix once for a model, publish it, and let anyone reuse it to fine-tune that model on their own small dataset. That only works if guidance built from <b>other</b> topics still helps on a new one.</p>
-<p>This run tests it directly. Six scouts were fine-tuned on six different Pile topics, none of them maths, and their guidance was used to fine-tune on maths with very little data. Three controls run beside it: plain fine-tuning (no GTL), the same guidance with its values shuffled (random mask), and guidance from maths scouts (same topic as the target), with its own random mask.</p>
-<p>The previous run (experiment 2) gave the same picture, but its two matrices were built differently (4 maths scouts × 300 steps against 6 general scouts × 500 steps) and it had one seed. This run removes both doubts: the maths matrix is rebuilt with the general recipe, and every run has 3 seeds.</p></div>
+<p>This run tests it directly. Six scouts were fine-tuned on six different Pile topics, none of them maths, and their guidance was used to fine-tune on maths with very little data. Three controls run beside it: plain fine-tuning (no GTL), the same guidance with its values shuffled (random mask), and guidance from maths scouts (same topic as the target), with its own random mask.</p></div>
 </div>
 <div>
 <h2>How GTL is applied here</h2>
@@ -148,14 +147,14 @@ html{scroll-padding-top:20px}
 <div id="guidance-text">
 <div class="figs" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0"><div><b>0.05</b><span>correlation between the two matrices, over 134.5 M weights</span></div><div><b>12%</b><span>of each tensor's top 10% is also top 10% in the other (chance: 10%)</span></div></div>
 <p style="margin-top:18px">The general matrix gives most weights a medium value: 76% of weights are at 0.03 or above, against 43% for the maths matrix, and the mean is 0.071 against 0.048. Averaging six different topics spreads the guidance out; the maths scouts agree on a smaller set of weights.</p>
-<p>More important, the weights each matrix marks as "changes a lot" are different. The two are almost unrelated: the weights the maths scouts moved most are, for the general scouts, close to a random pick. That is why general GTL behaves like the random mask. The rebuilt maths matrix agrees with the old one from experiment 2 in what matters: both beat plain training by similar amounts.</p>
+<p>More important, the weights each matrix marks as "changes a lot" are different. The two are almost unrelated: the weights the maths scouts moved most are, for the general scouts, close to a random pick. That is why general GTL behaves like the random mask.</p>
 <p>Neither matrix is a sparse mask: almost no weight is frozen (0.02% exactly zero in the maths matrix). GTL here works as a per-weight learning rate, not as a set of frozen weights.</p></div>
 </div>
 </div></section>
 
 <section class="band" id="meaning"><div class="wrap grid">
 <div><h2>What it means</h2><div id="meaning-text"><p><b>GTL itself works here.</b> With guidance from the same topic it beats plain fine-tuning in every run, by a lot with 5 and 50 texts and a little with 200. Its random mask does worse than plain training, so the scouts really found the useful weights. This fits the paper: GTL is a help for very small datasets.</p>
-<p><b>A single general matrix does not transfer, at least not for this model and this target.</b> Guidance from six unrelated topics was no better than shuffled guidance. It only slowed learning down, which cost more than the reduced overfitting gained. With the same recipe for both matrices, this is no longer explained by how they were built.</p>
+<p><b>A single general matrix does not transfer, at least not for this model and this target.</b> Guidance from six unrelated topics was no better than shuffled guidance. It only slowed learning down, which cost more than the reduced overfitting gained. Both matrices were built with the same recipe, so the difference comes from the topics, not from how they were built.</p>
 <p><b>One explanation:</b> different topics rely on partly different weights. The matrices agree barely more than chance, which fits that idea. A reusable library would then need one matrix per topic or family of topics (maths, code, law...), not one average per model.</p></div></div>
 <div id="limits"><h2>Limits</h2><div id="limits-text"><ul>
 <li><b>Same task data for the maths scouts.</b> They learned from the test split of the same dataset as the target (no text shared, but the same kind of question). This is the paper's recipe; it says nothing about maths guidance from another maths source.</li>
@@ -168,7 +167,7 @@ html{scroll-padding-top:20px}
 </div></section>
 
 <hr>
-<section class="band" id="next"><div class="wrap grid">
+<section class="band" id="next"><div class="wrap">
 <div><h2>Next steps</h2><div id="next-text"><ul>
 <li><b>Leave-one-out:</b> build the general matrix from scouts that include maths, or from topics close to it (arXiv, Stack Exchange maths), and test which topics transfer.</li>
 <li>Maths guidance from a different maths source (for example GSM8K or MATH) to test "same topic, different data".</li>
@@ -176,19 +175,12 @@ html{scroll-padding-top:20px}
 <li>Add the uniform low learning rate baseline.</li>
 <li>Run the same plan on a newer, larger model on rented GPUs: IBM Granite 4.1-3B, nine Pile topics, see <code>docs/MULTI_GPU_GUIDE.md</code>.</li>
 </ul></div></div>
-<div><h2>Earlier run: maths scouts, three seeds</h2><div id="earlier-text"><p>Experiment 1 used the same model and maths task, 50 training texts and 3 seeds, with 4 maths scouts:</p>
-<div class="bars">
-<div class="bar win"><div class="t"><div class="f" style="width:38%;background:var(--red)"></div></div><span class="n">1.377</span></div>
-<div class="bar"><div class="t"><div class="f" style="width:55%;background:var(--base)"></div></div><span class="n">1.410</span></div>
-<div class="bar"><div class="t"><div class="f" style="width:88%;background:var(--grey)"></div></div><span class="n">1.475</span></div>
-</div>
-<p class="mute">GTL with maths scouts 1.3767 ± 0.0002, no GTL 1.4104 ± 0.0030, random mask 1.4745 ± 0.0004 (mean ± std of 3 seeds). This run's maths GTL at 50 texts, 1.355 ± 0.003, is consistent: more scouts, more steps and more epochs allowed.</p></div></div>
 </div></section>
 
 <hr>
 <section class="band" id="reproduce"><div class="wrap">
 <h2>Reproduce</h2>
-<p>From the <code>GTL2</code> folder of <a href="https://github.com/rachadlakis/omni-train/tree/main/GTL2">github.com/rachadlakis/omni-train</a>, with the packages of <code>requirements.txt</code>. On the laptop GPU, experiment 2 takes about 2.5 hours and experiment 3 about 11 hours.</p>
+<p>From the <code>GTL2</code> folder of <a href="https://github.com/rachadlakis/omni-train/tree/main/GTL2">github.com/rachadlakis/omni-train</a>, with the packages of <code>requirements.txt</code>. On the laptop GPU, the first script takes about 2.5 hours and the second about 11 hours.</p>
 <button class="copy" id="copy" type="button">Copy</button>
 <pre id="cmds">bash scripts/run_exp2_general_scouts.sh   # 6 general scouts -> guidance/general.pt, seed-0 runs
 bash scripts/run_exp3_fair_rerun.sh       # 6 maths scouts, same recipe; 5 methods x 3 sizes x 3 seeds
