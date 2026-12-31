@@ -1,0 +1,23 @@
+# Same pipeline on a 6 GB GPU with SmolLM2-135M (same design as Llama, much smaller).
+# Use it to check everything works before the cluster. Override model_name in the
+# scout runs too, so scouts and experiment use the same model.
+model_name: HuggingFaceTB/SmolLM2-135M
+run_name: small_baseline_s0
+output_dir: outputs_small
+seed: 0
+data:
+  dataset: suolyer/pile_dm-mathematics
+  train_split: "validation[:10%]"
+  val_split: "validation[10%:]"
+  max_length: 1024
+  max_train_samples: 50
+  max_val_samples: 200
+train:
+  epochs: 15
+  batch_size: 2
+  lr: 5.0e-5
+  patience: 3
+  mixed_precision: true
+  gradient_checkpointing: true
+gtl:
+  mode: "off"

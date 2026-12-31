@@ -1,0 +1,30 @@
+# GTL2 - matches the virtual environment in use (Python 3.10+)
+
+# PyTorch (CUDA 12.4) - install separately first:
+# pip install torch==2.6.0 torchvision==0.21.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+
+# Hugging Face
+transformers==5.8.1
+tokenizers==0.22.2
+datasets==4.8.5
+accelerate==1.11.0
+huggingface_hub==1.13.0
+safetensors==0.6.2
+
+# Core
+numpy==2.2.6
+pyyaml==6.0.3
+tqdm==4.67.3
+python-dotenv==1.2.2
+
+# Notebooks only (plots and result tables)
+matplotlib==3.10.*
+pandas          # already installed by datasets
+# seaborn       # optional: utils.py uses plain matplotlib if it is missing
+
+# Tests
+pytest==8.4.2
+
+# The fixed GTL library is NOT installed with pip.
+# The notebooks load it from ./guided_transfer_learning_library_2/src
+# Do not "pip install guided_transfer_learning" (that is the old, buggy version).

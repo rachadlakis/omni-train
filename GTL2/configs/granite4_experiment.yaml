@@ -1,0 +1,29 @@
+# Fine-tune Granite 4.1-3B on a target domain: baseline vs GTL vs random mask (see docs/MULTI_GPU_GUIDE.md).
+# The guidance must come from scouts that did NOT see the target domain (leave-one-out).
+# Needs 2 x 80 GB GPUs per run with GTL (docs/GTL_MEMORY_TABLE.md).
+model_name: ibm-granite/granite-4.1-3b-base
+run_name: baseline
+output_dir: outputs_granite_exp
+seed: 0
+data:
+  dataset: suolyer/pile_dm-mathematics
+  train_split: "validation[:10%]"        # 200 texts; use max_train_samples for 5 or 50
+  val_split: "validation[10%:]"
+  text_field: text
+  max_length: 2048
+  max_train_samples: 50
+  max_val_samples: 300
+train:
+  epochs: 40                             # GTL learns slowly: give it room (early stopping ends runs sooner)
+  batch_size: 1
+  lr: 1.0e-5
+  weight_decay: 0.0
+  lr_scheduler: constant
+  grad_clip: 1.0
+  patience: 3
+  mixed_precision: true
+  gradient_checkpointing: true
+  save: none
+gtl:
+  mode: "off"
+  guidance_path: ""

@@ -1,0 +1,28 @@
+# One scout for the reusable Granite 4.1-3B guidance matrix (see docs/MULTI_GPU_GUIDE.md).
+# Pick the domain on the command line: data.dataset=suolyer/pile_<domain> run_name=scout_<domain>
+# Every scout: same texts count, steps, batch size and number of GPUs, so their weight changes compare.
+# 1,000 texts = max_steps x batch_size x GPUs: 125 x 2 x 4 GPUs. With another GPU count, change max_steps.
+model_name: ibm-granite/granite-4.1-3b-base   # Apache 2.0, not gated. Revision dacb9cb9157bec98e99b09f285c92a4d58405c96
+run_name: scout_wikipedia
+output_dir: outputs_granite
+seed: 0
+data:
+  dataset: suolyer/pile_wikipedia
+  train_split: test                      # scouts use "test"; experiments use "validation": never the same texts
+  val_split: ""
+  text_field: text
+  max_length: 2048
+  max_train_samples: 1000
+train:
+  epochs: 1
+  max_steps: 125
+  batch_size: 2                          # per GPU
+  lr: 1.0e-5
+  weight_decay: 0.0
+  grad_clip: 1.0
+  patience: 0
+  mixed_precision: true
+  gradient_checkpointing: true
+  save: final                            # float32 weights -> outputs_granite/<run_name>/model (~14.6 GB each)
+gtl:
+  mode: "off"

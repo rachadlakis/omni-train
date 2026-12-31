@@ -1,0 +1,27 @@
+# One scout = a normal run with no guidance, saved at the end.
+# Every scout uses the SAME number of steps (max_steps) and batch size, so their weight
+# changes can be compared. Pick the data on the command line (see scripts/train_scouts.sh).
+model_name: meta-llama/Llama-3.2-1B
+run_name: scout_0
+output_dir: outputs
+seed: 0
+data:
+  dataset: suolyer/pile_dm-mathematics
+  train_split: "test[:25%]"            # the maths "test" split is never used by the experiment
+  val_split: ""                        # scouts need no validation
+  text_field: text
+  max_length: 2048
+  max_train_samples: 0
+train:
+  epochs: 100                          # max_steps decides when to stop
+  max_steps: 300
+  batch_size: 2
+  lr: 1.0e-5
+  weight_decay: 0.0
+  grad_clip: 1.0
+  patience: 0
+  mixed_precision: true
+  gradient_checkpointing: true
+  save: final                          # full float32 weights -> outputs/<run_name>/model
+gtl:
+  mode: "off"

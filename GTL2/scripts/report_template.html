@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTL topic transfer report</title>
+<meta name="claude:search" content="A research report on Guided Transfer Learning for a small language model: does a guidance matrix built from scouts on other topics help fine-tuning on maths? It shows bar charts of the best validation loss per method and data size, loss curves per epoch, statistics of two guidance matrices, the datasets with links, the settings and the commands to reproduce it. A results write-up in the style of a newspaper page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--mute:light-dark(#5a6670,#9fb0ba);--rule:light-dark(#d5dde2,#2a3a43);--panel:light-dark(#e3ecf0,#172630);--red:light-dark(#e3120b,#ff5a4f);--slate:light-dark(#2e6f8e,#6fb3d3);--grey:light-dark(#9aa7b0,#6c7d87);--pink:light-dark(#f4a6a0,#9a4a45);--base:light-dark(#121212,#eef2f4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 12px;margin-bottom:18px}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.1;margin:0 0 .5em}
+h1{font-size:clamp(32px,4.6vw,50px);max-width:20ch}
+h2{font-size:clamp(24px,2.8vw,32px);margin-top:.2em}
+h3{font-size:19px}
+p{max-width:70ch;margin:0 0 1em}
+.lede{font-size:18px;color:var(--ink);max-width:62ch}
+.mute{color:var(--mute);font-size:14px}
+a{color:var(--slate)}
+hr{border:0;border-top:1px solid var(--rule);margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px 40px}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px;align-items:start}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:2px solid var(--ink);margin-top:22px}
+.figs div{padding:12px 14px 6px 0;border-right:1px solid var(--rule)}.figs div:last-child{border-right:0}
+.figs b{display:block;font:600 clamp(26px,3vw,36px)/1.1 "Source Serif 4",Georgia,serif}
+.figs span{font-size:14px;color:var(--mute)}
+.panel{background:var(--panel)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:8px 0 14px}
+.key i{display:inline-block;width:14px;height:10px;margin-right:6px;vertical-align:0}
+.bars .grp{margin:0 0 18px}.bars .lab{font-weight:600;font-size:14px;margin-bottom:4px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 56px;align-items:center;gap:8px;height:24px;margin:3px 0}
+.bar .t{position:relative;height:18px;border-left:1px solid var(--rule)}
+.bar .f{position:absolute;inset-block:0;left:0}
+.bar .err{position:absolute;top:50%;height:2px;margin-top:-1px;background:var(--ink);opacity:.55}
+.bar .n{font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
+.bar.win .n{font-weight:600}
+svg{display:block;width:100%;overflow:visible}
+svg text{font:12px Inter,system-ui,sans-serif;fill:var(--mute)}
+.curves{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+td.w{font-weight:600}
+pre{background:var(--panel);padding:14px 16px;overflow-x:auto;font-size:13.5px;line-height:1.5;margin:0 0 1em}
+code{font-size:.92em;overflow-wrap:anywhere}
+.nav{display:flex;gap:18px;overflow-x:auto;font-size:14px;padding-block:12px;border-bottom:1px solid var(--rule)}
+.nav a{flex:none;color:var(--ink);text-decoration:none}.nav a:hover{color:var(--red)}
+ul{padding-left:1.2em;max-width:70ch}li{margin:.3em 0}
+.copy{font:500 13px Inter,sans-serif;border:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:6px 12px;min-height:36px;cursor:pointer;float:right}
+.copy:focus-visible,a:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+html{scroll-padding-top:20px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.figs{grid-template-columns:minmax(0,1fr)}.figs div{border-right:0;border-bottom:1px solid var(--rule)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap hero">
+<div>
+<span class="tab">GTL experiment 3 · 31 December 2026</span>
+<h1 id="headline">Guidance helps only when the scouts learned the same topic</h1>
+<div id="lede"><p class="lede">Both guidance matrices were built with the same recipe this time: six scouts, 500 steps, about 1,000 texts each. Guidance from maths scouts beat plain fine-tuning in all 9 runs (3 seeds × 3 data sizes): 0.075 lower loss with 5 texts, 0.057 with 50, 0.012 with 200. Guidance from six other topics did not help: it lost to plain fine-tuning at every size and was no better than a random mask.</p>
+<p class="mute">SmolLM2-135M, full fine-tuning on DeepMind Mathematics with 5, 50 or 200 training texts. 3 seeds per run, each seed with different training texts.</p></div>
+<div class="figs" id="figs"><div><b>−0.075</b><span>loss vs plain training, 5 texts, maths guidance</span></div><div><b>−0.057</b><span>same, 50 texts</span></div><div><b>9 / 9</b><span>runs where maths guidance won</span></div></div>
+</div>
+<div>
+<h3>Best validation loss on maths, by number of training texts</h3>
+<p class="mute">Lower is better. Mean of 3 seeds; the thin line is ± one standard deviation. The scale starts near the best result, so small gaps are visible.</p>
+<div class="key" id="key"></div>
+<div class="bars" id="hero"></div>
+</div>
+</div>
+</header>
+
+<nav class="band" style="padding-block:0"><div class="wrap nav">
+<a href="#question">Question</a><a href="#setup">Setup</a><a href="#results">Results</a><a href="#guidance">Guidance</a><a href="#meaning">What it means</a><a href="#limits">Limits</a><a href="#next">Next steps</a><a href="#reproduce">Reproduce</a><a href="#fixes">Fixes</a>
+</div></nav>
+
+<section class="band" id="question"><div class="wrap grid">
+<div>
+<h2>The question</h2>
+<div id="question-text"><p>The idea tested here: build a guidance matrix once for a model, publish it, and let anyone reuse it to fine-tune that model on their own small dataset. That only works if guidance built from <b>other</b> topics still helps on a new one.</p>
+<p>This run tests it directly. Six scouts were fine-tuned on six different Pile topics, none of them maths, and their guidance was used to fine-tune on maths with very little data. Three controls run beside it: plain fine-tuning (no GTL), the same guidance with its values shuffled (random mask), and guidance from maths scouts (same topic as the target), with its own random mask.</p>
+<p>The previous run (experiment 2) gave the same picture, but its two matrices were built differently (4 maths scouts × 300 steps against 6 general scouts × 500 steps) and it had one seed. This run removes both doubts: the maths matrix is rebuilt with the general recipe, and every run has 3 seeds.</p></div>
+</div>
+<div>
+<h2>How GTL is applied here</h2>
+<p>Each scout is a normal fine-tuning run of the same base model. The guidance value of a weight is the mean squared change of that weight across the scouts, divided by the largest value in its tensor (paper, section 2.2), so it lies between 0 and 1.</p>
+<p>During fine-tuning the guidance scales each weight's change <b>after</b> the AdamW step: <code>new = old + guidance × (new − old)</code>. Multiplying the gradient instead, as in the paper's Figure 2, is mostly cancelled by Adam, which divides every gradient by its own running size.</p>
+<p>The <b>random mask</b> uses the same guidance values shuffled inside each tensor: the same overall slowing down, with weights chosen at random. GTL only shows that the scouts chose useful weights if it beats this control.</p>
+</div>
+</div></section>
+
+<hr>
+<section class="band" id="setup"><div class="wrap">
+<h2>Setup</h2>
+<div class="grid">
+<div>
+<h3>Model</h3>
+<p><a href="https://huggingface.co/HuggingFaceTB/SmolLM2-135M">HuggingFaceTB/SmolLM2-135M</a>: 135 M parameters, 30 layers, vocabulary 49K, tied embeddings. Full fine-tuning (no LoRA), float32 weights and AdamW, bfloat16 maths, through the project's FSDP2 trainer (<code>gtl_fsdp</code>) on one laptop GPU (RTX 4050, 6 GB).</p>
+<h3>Target task</h3>
+<p>DeepMind Mathematics, from The Pile: <a href="https://huggingface.co/datasets/suolyer/pile_dm-mathematics">suolyer/pile_dm-mathematics</a>. Short questions with answers (algebra, derivatives, arithmetic...). Training texts: the first 5, 50 or 200 of a pool of 201 texts that changes with the seed: <code>validation[:10%]</code> for seed 0, <code>[30%:40%]</code> for seed 1, <code>[40%:50%]</code> for seed 2. Validation: 200 texts of <code>validation[10%:]</code>, in a fixed order, padding excluded from the loss. Every text is cut to 1,024 tokens.</p>
+</div>
+<div>
+<h3>Scouts</h3>
+<div class="scroll"><table class="stack" id="scouts"><thead><tr><th>Guidance</th><th>Scout data</th><th>Texts per scout</th><th>Steps (2 texts each)</th></tr></thead><tbody></tbody></table></div>
+<p class="mute">The Pile subsets are mirrors of The Pile (Gao et al. 2020, <a href="https://arxiv.org/abs/2101.00027">arXiv 2101.00027</a>). Scouts use the <code>test</code> split, fine-tuning uses <code>validation</code>: no text is used twice.</p>
+</div>
+</div>
+<h3 style="margin-top:20px">Settings</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Stage</th><th>Learning rate</th><th>Batch</th><th>Length</th><th>Stopping</th><th>Other</th></tr></thead><tbody>
+<tr><td>Scouts</td><td>1e-5, constant</td><td>2</td><td>1,024 tokens</td><td>fixed steps</td><td>weight decay 0, gradient clip 1.0, saved in float32</td></tr>
+<tr><td>Fine-tuning</td><td>5e-5, constant</td><td>2</td><td>1,024 tokens</td><td>early stopping, patience 3; epoch limit 80 / 40 / 25 for 5 / 50 / 200 texts</td><td>weight decay 0, gradient clip 1.0, seeds 0, 1, 2</td></tr>
+</tbody></table></div>
+</div></section>
+
+<hr>
+<section class="band" id="results"><div class="wrap">
+<h2 id="results-title">Maths guidance wins at every size and seed; general guidance is no better than a random mask</h2>
+<div id="results-text"><p>GTL with maths guidance reaches the lowest loss in every run. Compared with plain fine-tuning on the same texts and seed, it is <b>0.075 ± 0.004</b> lower with 5 texts, <b>0.057 ± 0.001</b> with 50 and <b>0.012 ± 0.003</b> with 200 (mean ± sd of the 3 paired differences). The gain shrinks as data grows, but even at 200 texts it is clearly larger than the seed spread.</p>
+<p>The maths random mask, the same values shuffled, is <b>worse</b> than plain training (by 0.01 to 0.03), so the gain comes from which weights the scouts chose, not from slower learning overall.</p>
+<p>GTL with general guidance settles higher than plain fine-tuning (by 0.009, 0.031 and 0.028) and within 0.003 of its random mask at every size. It acts like a random slow-down.</p></div>
+<div class="scroll"><table class="stack" id="table"><thead><tr><th>Training texts</th><th>No GTL</th><th>GTL, general</th><th>Random (general)</th><th>GTL, maths</th><th>Random (maths)</th></tr></thead><tbody></tbody></table></div>
+<p class="mute">Best validation loss, mean ± standard deviation over 3 seeds. The spread between seeds is mostly due to the different training texts; differences between methods on the same seed are much steadier. Before fine-tuning the loss is <span id="start"></span>. Bold: best in the row.</p>
+<h3 style="margin-top:24px">Validation loss per epoch</h3>
+<div class="key" id="key2"></div>
+<div class="curves" id="curves"></div>
+<p class="mute">Seed 0. Epoch 0 is the model before fine-tuning. A dot marks the best epoch. Plain training learns fastest and then overfits; guided runs learn more slowly.</p>
+</div></section>
+
+<section class="band panel" id="guidance"><div class="wrap">
+<h2 id="guidance-title">The two matrices point at different weights</h2>
+<div class="grid">
+<div>
+<h3>Share of weights with guidance at least…</h3>
+<div class="key"><span><i style="background:var(--slate)"></i>general (6 topics)</span><span><i style="background:var(--red)"></i>maths (6 scouts)</span></div>
+<div class="bars" id="gbars"></div>
+</div>
+<div id="guidance-text">
+<div class="figs" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0"><div><b>0.05</b><span>correlation between the two matrices, over 134.5 M weights</span></div><div><b>12%</b><span>of each tensor's top 10% is also top 10% in the other (chance: 10%)</span></div></div>
+<p style="margin-top:18px">The general matrix gives most weights a medium value: 76% of weights are at 0.03 or above, against 43% for the maths matrix, and the mean is 0.071 against 0.048. Averaging six different topics spreads the guidance out; the maths scouts agree on a smaller set of weights.</p>
+<p>More important, the weights each matrix marks as "changes a lot" are different. The two are almost unrelated: the weights the maths scouts moved most are, for the general scouts, close to a random pick. That is why general GTL behaves like the random mask. The rebuilt maths matrix agrees with the old one from experiment 2 in what matters: both beat plain training by similar amounts.</p>
+<p>Neither matrix is a sparse mask: almost no weight is frozen (0.02% exactly zero in the maths matrix). GTL here works as a per-weight learning rate, not as a set of frozen weights.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="meaning"><div class="wrap grid">
+<div><h2>What it means</h2><div id="meaning-text"><p><b>GTL itself works here.</b> With guidance from the same topic it beats plain fine-tuning in every run, by a lot with 5 and 50 texts and a little with 200. Its random mask does worse than plain training, so the scouts really found the useful weights. This fits the paper: GTL is a help for very small datasets.</p>
+<p><b>A single general matrix does not transfer, at least not for this model and this target.</b> Guidance from six unrelated topics was no better than shuffled guidance. It only slowed learning down, which cost more than the reduced overfitting gained. With the same recipe for both matrices, this is no longer explained by how they were built.</p>
+<p><b>One explanation:</b> different topics rely on partly different weights. The matrices agree barely more than chance, which fits that idea. A reusable library would then need one matrix per topic or family of topics (maths, code, law...), not one average per model.</p></div></div>
+<div id="limits"><h2>Limits</h2><div id="limits-text"><ul>
+<li><b>Same task data for the maths scouts.</b> They learned from the test split of the same dataset as the target (no text shared, but the same kind of question). This is the paper's recipe; it says nothing about maths guidance from another maths source.</li>
+<li><b>The maths scouts overlap.</b> The test split has only 1,922 texts, so six windows of 999 texts share part of their data; the general scouts share none.</li>
+<li><b>One small model (135 M) and one target topic.</b> A larger model might share more structure between topics; another target (code, law) might behave differently.</li>
+<li><b>Epoch limit:</b> the maths random mask at 200 texts was still improving slowly at its limit (25 epochs), so its numbers may be slightly pessimistic. Everything else stopped early.</li>
+<li><b>No uniform low learning rate control yet:</b> plain fine-tuning with a smaller learning rate, which separates "which weights" from "slower overall". The random masks cover part of this.</li>
+<li>Validation is 200 maths texts, the same for all runs; the per-epoch curves show seed 0 only.</li>
+</ul></div></div>
+</div></section>
+
+<hr>
+<section class="band" id="next"><div class="wrap grid">
+<div><h2>Next steps</h2><div id="next-text"><ul>
+<li><b>Leave-one-out:</b> build the general matrix from scouts that include maths, or from topics close to it (arXiv, Stack Exchange maths), and test which topics transfer.</li>
+<li>Maths guidance from a different maths source (for example GSM8K or MATH) to test "same topic, different data".</li>
+<li>A second target topic (code or law), with its own scouts and the general scouts.</li>
+<li>Add the uniform low learning rate baseline.</li>
+<li>Run the same plan on a newer, larger model on rented GPUs: IBM Granite 4.1-3B, nine Pile topics, see <code>docs/MULTI_GPU_GUIDE.md</code>.</li>
+</ul></div></div>
+<div><h2>Earlier run: maths scouts, three seeds</h2><div id="earlier-text"><p>Experiment 1 used the same model and maths task, 50 training texts and 3 seeds, with 4 maths scouts:</p>
+<div class="bars">
+<div class="bar win"><div class="t"><div class="f" style="width:38%;background:var(--red)"></div></div><span class="n">1.377</span></div>
+<div class="bar"><div class="t"><div class="f" style="width:55%;background:var(--base)"></div></div><span class="n">1.410</span></div>
+<div class="bar"><div class="t"><div class="f" style="width:88%;background:var(--grey)"></div></div><span class="n">1.475</span></div>
+</div>
+<p class="mute">GTL with maths scouts 1.3767 ± 0.0002, no GTL 1.4104 ± 0.0030, random mask 1.4745 ± 0.0004 (mean ± std of 3 seeds). This run's maths GTL at 50 texts, 1.355 ± 0.003, is consistent: more scouts, more steps and more epochs allowed.</p></div></div>
+</div></section>
+
+<hr>
+<section class="band" id="reproduce"><div class="wrap">
+<h2>Reproduce</h2>
+<p>From the <code>GTL2</code> folder of <a href="https://github.com/rachadlakis/omni-train/tree/main/GTL2">github.com/rachadlakis/omni-train</a>, with the packages of <code>requirements.txt</code>. On the laptop GPU, experiment 2 takes about 2.5 hours and experiment 3 about 11 hours.</p>
+<button class="copy" id="copy" type="button">Copy</button>
+<pre id="cmds">bash scripts/run_exp2_general_scouts.sh   # 6 general scouts -> guidance/general.pt, seed-0 runs
+bash scripts/run_exp3_fair_rerun.sh       # 6 maths scouts, same recipe; 5 methods x 3 sizes x 3 seeds
+python scripts/make_report.py --outputs outputs_fair --maths guidance/maths_fair.pt \
+    --stats outputs_fair/report_stats.json --out outputs_fair/report.html   # this page</pre>
+<p>Code: <code>gtl_fsdp/</code> (trainer, guidance, FSDP2), <code>configs/</code>, <code>scripts/</code>. Plan for the rented-GPU version with a newer model (IBM Granite 4.1-3B, nine domains, leave-one-out): <code>docs/MULTI_GPU_GUIDE.md</code>; GPU memory per model and context length: <code>docs/GTL_MEMORY_TABLE.md</code>.</p>
+</div></section>
+
+<hr>
+<section class="band" id="fixes"><div class="wrap grid">
+<div>
+<h2>What was fixed before these runs</h2>
+<ul>
+<li><b>Scouts in bfloat16:</b> small updates were rounded away, so most guidance values were 0. Now float32 weights with bfloat16 maths; 100% of scout weights changed.</li>
+<li><b>Padding in the loss:</b> scouts partly learned to predict padding. Padding labels are now −100, in training and validation.</li>
+<li><b>Adam cancels gradient guidance:</b> guidance is applied to the weight change after AdamW, so 0.01 really gives a 100× smaller step and 0 freezes a weight.</li>
+<li><b>Guidance library v0.1.0:</b> "icy" kept values above half the range, "freezing" turned mostly-zero matrices into all ones, adjusting twice compounded. Fixed in v0.2.0 (51 tests).</li>
+<li><b>Fair comparison:</b> fixed validation order, early stopping, the random-mask control, equal scouts.</li>
+</ul>
+</div>
+<div>
+<h2>Code fixes found while preparing this run</h2>
+<ul>
+<li>The trainer split the guidance across GPUs with a PyTorch 2.7-only argument; with the pinned PyTorch 2.6 every GTL run would have crashed. It now cuts each GPU's slice directly (checked against PyTorch's own split on 3 processes).</li>
+<li>The pipeline test could not run on CPU with PyTorch 2.6 (FSDP2 has no CPU support there); it now also runs on a GPU, and all its checks pass: frozen weights stay frozen, steps follow the guidance, padding is excluded, tied embeddings stay tied.</li>
+</ul>
+<h3>Checked against the GTL library</h3>
+<p>Four tensors of the general matrix were recomputed with the library's own code (<code>Scouts</code>, then <code>AdjustGuidanceMatrix</code> with focus "normalized", temperature "room") from the same six scouts: identical, difference 0. The update rule is the library's <code>apply_guidance_to_update</code>; with plain SGD, as in the library notebook, it equals multiplying the gradient.</p>
+<p>Two differences from the notebook demo, both deliberate: it uses SGD where we use AdamW (hence the update rule), and it softens the matrix ("warm", values 0.5 to 1, then ×2); we use the paper's raw normalized values, 0 to 1. Its scouts, like the paper's, learn parts of the target task itself, as our maths scouts do. Scouts from other topics, our general matrix, go beyond the paper's recipe.</p>
+<p class="mute">Details: the list of problems and fixes, and <code>CHANGES_AND_BUGS.md</code> of the fixed library (v0.2.0).</p>
+</div>
+</div></section>
+
+<script>
+{
+const D = /*DATA*/null;
+const M = [
+  {id:"baseline", name:"No GTL", c:"var(--base)"},
+  {id:"gtl_general", name:"GTL, general scouts", c:"var(--slate)"},
+  {id:"random_general", name:"Random mask (general)", c:"var(--grey)"},
+  {id:"gtl_maths", name:"GTL, maths scouts", c:"var(--red)"},
+  {id:"random_maths", name:"Random mask (maths)", c:"var(--pink)"}
+];
+const sizes = [...new Set(D.runs.map(r => r.size))].sort((a, b) => a - b);
+const run = (s, m) => D.runs.find(r => r.size === s && r.method === m && r.seed === 0);
+const agg = (s, m) => {
+  const v = D.runs.filter(r => r.size === s && r.method === m).map(r => r.best);
+  if (!v.length) return null;
+  const mean = v.reduce((a, b) => a + b, 0) / v.length;
+  const sd = v.length > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / (v.length - 1)) : 0;
+  return {mean, sd, n: v.length, v};
+};
+const f = (x, d = 3) => x == null ? "–" : x.toFixed(d);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const present = M.filter(m => D.runs.some(r => r.method === m.id));
+const keyHtml = present.map(m => `<span><i style="background:${m.c}"></i>${m.name}</span>`).join("");
+document.getElementById("key").innerHTML = keyHtml;
+document.getElementById("key2").innerHTML = keyHtml;
+const start = D.runs[0].val[0];
+document.getElementById("start").textContent = f(start);
+
+// hero bars: one group per data size
+const all = D.runs.map(r => r.best), lo = Math.min(...all) - 0.03, hi = start;
+document.getElementById("hero").innerHTML = sizes.map(s => {
+  const rs = present.map(m => ({m, a: agg(s, m.id)})).filter(x => x.a);
+  const best = Math.min(...rs.map(x => x.a.mean)), W = v => Math.max(2, 100 * (v - lo) / (hi - lo));
+  return `<div class="grp"><div class="lab">${s} training texts</div>` + rs.map(({m, a}) =>
+    `<div class="bar${a.mean === best ? " win" : ""}" title="${m.name}"><div class="t"><div class="f" style="width:${W(a.mean)}%;background:${m.c}"></div>${a.n > 1 ? `<div class="err" style="left:${W(a.mean - a.sd)}%;width:${W(a.mean + a.sd) - W(a.mean - a.sd)}%"></div>` : ""}</div><span class="n">${f(a.mean)}</span></div>`).join("") + "</div>";
+}).join("");
+
+// results table
+document.querySelector("#table tbody").innerHTML = sizes.map(s => {
+  const rs = M.map(m => agg(s, m.id)), best = Math.min(...rs.filter(Boolean).map(a => a.mean));
+  return `<tr><td>${s}</td>` + rs.map(a => a ? `<td class="${a.mean === best ? "w" : ""}">${f(a.mean)} <span class="mute">± ${f(a.sd)}${a.n < 3 ? ` (${a.n} seed${a.n > 1 ? "s" : ""})` : ""}</span></td>` : "<td>–</td>").join("") + "</tr>";
+}).join("");
+
+// scouts table
+const scouts = [
+  ["General", "Wikipedia, GitHub code, arXiv, PubMed abstracts, Stack Exchange, FreeLaw (one scout each; links below)", "1,000 (one pass)", "500"],
+  ["Maths", "DeepMind Mathematics test split (1,922 texts), six overlapping windows of 52%", "999 (one pass)", "500"]
+];
+document.querySelector("#scouts tbody").innerHTML = scouts.map(r => "<tr>" + r.map(c => `<td>${c}</td>`).join("") + "</tr>").join("") +
+  `<tr><td colspan="4" class="mute">${["wikipedia","github","arxiv","pubmed-abstracts","stackexchange","freelaw","dm-mathematics"].map(d => `<a href="https://huggingface.co/datasets/suolyer/pile_${d}">pile_${d}</a>`).join(" · ")}</td></tr>`;
+
+// guidance bars
+const G = D.guidance, th = Object.keys(G.general.shares);
+document.getElementById("gbars").innerHTML = th.map(t => `<div class="grp"><div class="lab">≥ ${t}</div>` +
+  [["general", "var(--slate)"], ["maths", "var(--red)"]].map(([k, c]) =>
+    `<div class="bar"><div class="t"><div class="f" style="width:${Math.max(0.5, G[k].shares[t])}%;background:${c}"></div></div><span class="n">${f(G[k].shares[t], 1)}%</span></div>`).join("") + "</div>").join("");
+
+// curves: one SVG per data size
+const box = document.getElementById("curves");
+box.innerHTML = sizes.map(s => `<figure style="margin:0"><h3>${s} training texts</h3><svg id="c${s}" height="230" role="img" aria-label="Validation loss per epoch, ${s} training texts"></svg></figure>`).join("");
+const draw = () => sizes.forEach(s => {
+  const svg = document.getElementById("c" + s), W = svg.clientWidth || 320, H = 230, L = 40, R = 8, T = 8, B = 26;
+  const rs = present.map(m => ({m, r: run(s, m.id)})).filter(x => x.r);
+  const ys = rs.flatMap(x => x.r.val), y0 = Math.min(...ys) - 0.01, y1 = Math.max(...ys) + 0.01;
+  const xmax = Math.max(...rs.map(x => x.r.val.length - 1));
+  const X = e => L + (W - L - R) * e / xmax, Y = v => T + (H - T - B) * (y1 - v) / (y1 - y0);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = y0 + (y1 - y0) * i / 4; g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`; }
+  [0, Math.round(xmax / 2), xmax].forEach(e => g += `<text x="${X(e)}" y="${H - 6}" text-anchor="middle">${e}</text>`);
+  rs.forEach(({m, r}) => {
+    g += `<polyline fill="none" stroke="${m.c}" stroke-width="2" points="${r.val.map((v, e) => X(e) + "," + Y(v)).join(" ")}"/>`;
+    g += `<circle cx="${X(r.best_epoch)}" cy="${Y(r.best)}" r="3.5" fill="${m.c}"/>`;
+  });
+  svg.innerHTML = g;
+});
+const ro = new ResizeObserver(draw); ro.observe(box); draw();
+
+document.getElementById("copy").addEventListener("click", e => {
+  navigator.clipboard?.writeText(document.getElementById("cmds").textContent).then(() => e.target.textContent = "Copied", () => {});
+});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# Fine-tune on the target task (dm-mathematics), with or without GTL.
+# Choose the method on the command line, e.g.:
+#   gtl.mode=off                                                  (normal training)
+#   gtl.mode=update gtl.guidance_path=guidance/guidance.pt        (GTL, Adam fix)
+#   gtl.mode=update gtl.guidance_path=guidance/guidance_random.pt (random-mask baseline)
+model_name: meta-llama/Llama-3.2-1B
+run_name: baseline_s0
+output_dir: outputs
+seed: 0
+data:
+  dataset: suolyer/pile_dm-mathematics
+  train_split: "validation[:10%]"      # 201 documents (use max_train_samples for less)
+  val_split: "validation[10%:]"
+  text_field: text
+  max_length: 4096
+  max_train_samples: 0                 # try 10, 50, 201: GTL should help most with little data
+  max_val_samples: 300
+train:
+  epochs: 20
+  batch_size: 1
+  lr: 1.0e-5
+  weight_decay: 0.0
+  lr_scheduler: constant
+  grad_clip: 1.0
+  patience: 3
+  mixed_precision: true
+  gradient_checkpointing: true
+  save: none
+gtl:
+  mode: "off"
+  guidance_path: ""
