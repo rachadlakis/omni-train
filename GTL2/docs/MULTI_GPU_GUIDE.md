@@ -67,16 +67,20 @@ Others exist too (books, patents, subtitles, philosophy, Europarl, emails...).
 
 ## 3. The plan, and the test that matters
 
-A reusable matrix is only useful if it helps on a task **the scouts never saw**. So the main experiment is
-**leave-one-out**:
+**What the laptop run found** (SmolLM2-135M, maths target, 3 seeds, see the README): guidance from **maths** scouts
+beat plain fine-tuning in all 9 runs, while guidance from six **other** topics was no better than a random mask.
+So the Granite run tests both, to see whether the result holds on a larger model:
 
 1. Train one scout per domain (9 scouts), each on 1,000 texts.
-2. For a target domain (say maths), build the guidance from the **8 other** scouts only.
-3. Fine-tune on the target with little data (5, 50 and 200 texts): **baseline** vs **GTL** vs **random mask**
-   (vs **old GTL**). One seed to explore; 3 seeds, each with a different set of texts, for the final numbers.
-4. Repeat for 2 or 3 targets (maths, law, code).
+2. **General guidance (leave-one-out):** for a target domain (say maths), build the guidance from the **8 other**
+   scouts only. This is the test of a reusable matrix: does it help on a task the scouts never saw?
+3. **Same-topic guidance:** train 6 extra scouts on the target itself (maths test split, six overlapping windows)
+   and build a second matrix from them.
+4. Fine-tune on the target with little data (5, 50 and 200 texts), 3 seeds, each seed with different texts:
+   **baseline** vs **GTL general** vs **GTL maths**, each GTL with its **random mask**.
+5. Repeat for a second target (law or code) if time allows.
 
-Read the result as before: GTL helps only if it beats **both** the baseline and the random mask by more than the
+Read the result as before: GTL helps only if it beats **both** the baseline and its random mask by more than the
 spread between seeds. The **published** matrix is the one built from **all** scouts.
 
 ## 4. Step by step on a rented machine
@@ -86,12 +90,12 @@ Recommended: **1 machine with 4 GPUs of 80 GB** (A100 80 GB / H100). 4 x 40 GB a
 ### 4.1 Setup (once)
 
 ```bash
-# copy GTL2 to the machine (from your PC), then on the machine:
-cd GTL2
+git clone https://github.com/rachadlakis/omni-train.git
+cd omni-train/GTL2
 python3 -m venv .venv && source .venv/bin/activate
 pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
-echo "HF_TOKEN=hf_..." > .env          # a NEW token (revoke the old one); Granite does not need it, but downloads are faster
+echo "HF_TOKEN=hf_..." > .env          # your own token; Granite does not need it, but downloads are faster
 nvidia-smi                             # check how many GPUs you got
 ```
 
@@ -121,7 +125,18 @@ for d in wikipedia github arxiv pubmed-abstracts stackexchange freelaw hackernew
 done
 ```
 
-Each saved scout is ~14.6 GB (float32), so 9 scouts take ~132 GB of disk.
+Then the 6 **maths scouts** for the same-topic matrix: the maths test split has only 1,922 texts, so each scout
+takes an overlapping window of about 1,000 of them (as in the laptop run):
+
+```bash
+W=("0%:52%" "10%:62%" "20%:72%" "30%:82%" "40%:92%" "48%:100%")
+for i in 0 1 2 3 4 5; do
+  torchrun --nproc_per_node=$NGPU -m gtl_fsdp.train --config configs/granite4_scout.yaml \
+      run_name=maths_$i seed=$i data.dataset=suolyer/pile_dm-mathematics "data.train_split=test[${W[$i]}]"
+done
+```
+
+Each saved scout is ~14.6 GB (float32), so 9 + 6 scouts take ~220 GB of disk.
 
 ### 4.4 Guidance matrices (CPU, a few minutes each)
 
@@ -134,7 +149,11 @@ python -m gtl_fsdp.guidance build --base $B \
     --scouts $(ls -d outputs_granite/scout_*/model | grep -v dm-mathematics) --out guidance/granite_no_maths.pt
 python -m gtl_fsdp.guidance shuffle --input guidance/granite_no_maths.pt --out guidance/granite_no_maths_random.pt
 
-# the matrix to publish: all scouts
+# same topic: the 6 maths scouts
+python -m gtl_fsdp.guidance build --base $B --scouts outputs_granite/maths_*/model --out guidance/granite_maths.pt
+python -m gtl_fsdp.guidance shuffle --input guidance/granite_maths.pt --out guidance/granite_maths_random.pt
+
+# the matrix to publish: all domain scouts
 python -m gtl_fsdp.guidance build --base $B --scouts outputs_granite/scout_*/model --out guidance/granite_all.pt
 ```
 
@@ -143,28 +162,43 @@ The builder holds the whole matrix in CPU memory: ~15 GB for Granite 3B.
 
 ### 4.5 Experiment on the target (maths here)
 
-Granite 3B needs 2 x 80 GB GPUs per run with GTL, so on a 4-GPU machine run two experiments side by side:
+Granite 3B needs 2 x 80 GB GPUs per run with GTL, so on a 4-GPU machine two runs go side by side
+(GPUs 0,1 and 2,3). Five methods x 3 sizes x 3 seeds = 45 runs; each seed takes its training texts from a
+different part of the validation split, and validation stays the same for all runs:
 
 ```bash
-G=guidance/granite_no_maths.pt; R=guidance/granite_no_maths_random.pt
 C=configs/granite4_experiment.yaml
-for n in 5 50 200; do
-  O="output_dir=outputs_granite_exp/maths_$n data.max_train_samples=$n seed=0"
-  CUDA_VISIBLE_DEVICES=0,1 torchrun --nproc_per_node=2 --master_port 29501 -m gtl_fsdp.train --config $C $O run_name=baseline gtl.mode=off &
-  CUDA_VISIBLE_DEVICES=2,3 torchrun --nproc_per_node=2 --master_port 29502 -m gtl_fsdp.train --config $C $O run_name=gtl gtl.mode=update gtl.guidance_path=$G &
-  wait
-  CUDA_VISIBLE_DEVICES=0,1 torchrun --nproc_per_node=2 --master_port 29501 -m gtl_fsdp.train --config $C $O run_name=random gtl.mode=update gtl.guidance_path=$R &
-  CUDA_VISIBLE_DEVICES=2,3 torchrun --nproc_per_node=2 --master_port 29502 -m gtl_fsdp.train --config $C $O run_name=oldgtl gtl.mode=grad gtl.guidance_path=$G &
-  wait
-  python scripts/summarize.py outputs_granite_exp/maths_$n
+POOLS=("validation[:10%]" "validation[30%:40%]" "validation[40%:50%]")   # training texts per seed
+run() {  # run <gpus> <port> <size> <epochs> <seed> <name> [overrides...]
+  local gpus=$1 port=$2 n=$3 ep=$4 s=$5 name=$6; shift 6
+  [ -f outputs_granite_exp/train_$n/${name}_s$s/metrics.json ] && return    # skip finished runs
+  CUDA_VISIBLE_DEVICES=$gpus torchrun --nproc_per_node=2 --master_port $port -m gtl_fsdp.train --config $C \
+      output_dir=outputs_granite_exp/train_$n run_name=${name}_s$s seed=$s "data.train_split=${POOLS[$s]}" \
+      data.max_train_samples=$n train.epochs=$ep "$@"
+}
+A="0,1 29501"; B="2,3 29502"
+for s in 0 1 2; do
+  for spec in "5 80" "50 40" "200 25"; do      # texts, epoch limit (early stopping usually ends sooner)
+    set -- $spec; n=$1; ep=$2
+    run $A $n $ep $s baseline       gtl.mode=off &
+    run $B $n $ep $s gtl_general    gtl.mode=update gtl.guidance_path=guidance/granite_no_maths.pt &
+    wait
+    run $A $n $ep $s random_general gtl.mode=update gtl.guidance_path=guidance/granite_no_maths_random.pt &
+    run $B $n $ep $s gtl_maths      gtl.mode=update gtl.guidance_path=guidance/granite_maths.pt &
+    wait
+    run $A $n $ep $s random_maths   gtl.mode=update gtl.guidance_path=guidance/granite_maths_random.pt
+  done
 done
-python scripts/plot_results.py --outputs outputs_granite_exp --guidance $G     # graphs, one panel per data size
+python scripts/make_report.py --outputs outputs_granite_exp --general guidance/granite_no_maths.pt \
+    --maths guidance/granite_maths.pt --stats outputs_granite_exp/report_stats.json \
+    --out outputs_granite_exp/report.html       # the report page, as for the laptop run
 ```
 
-With 5 texts on 2 GPUs, the sampler repeats one text so both GPUs get 3: the same for every method, so the
-comparison stays fair. `oldgtl` (gradient mode, the paper's own code) shows the professor how much the Adam fix
-changes the result. For another target (law), build `granite_no_freelaw.pt` the same way and set
-`data.dataset=suolyer/pile_freelaw`.
+Start with seed 0 only (`for s in 0`) to check timing, then add seeds 1 and 2: finished runs are skipped. With 5
+texts on 2 GPUs, the sampler repeats one text so both GPUs get 3: the same for every method, so the comparison
+stays fair. For another target (law), build `granite_no_freelaw.pt` and law scouts the same way and set
+`data.dataset=suolyer/pile_freelaw`. The report page's text describes the laptop run: edit
+`scripts/report_template.html` for the new model.
 
 ### 4.6 Several machines (SLURM)
 
@@ -194,9 +228,9 @@ divided. Granite 4.1-3B, 2K tokens, batch 1 per GPU:
 | 8 | 24 GB cards |
 
 CPU memory: ~30 GB (rank 0 holds the full float32 model when it loads and saves; the guidance builder holds a full
-matrix). Disk: ~132 GB scouts + ~15 GB per guidance matrix (half with `--dtype bfloat16`).
+matrix). Disk: ~220 GB scouts (9 domains + 6 maths) + ~15 GB per guidance matrix (half with `--dtype bfloat16`).
 
-Rough time on 4 x A100 80 GB: about 20-40 minutes per scout, so 9 scouts in 3-6 hours. Measure the first scout
+Rough time on 4 x A100 80 GB: about 20-40 minutes per scout, so 15 scouts in 5-10 hours. Measure the first scout
 and correct these numbers.
 
 ## 6. Publishing the guidance matrix
@@ -219,9 +253,9 @@ The file is a plain `{parameter name: tensor}` dictionary, so the professor's li
 
 ## 7. Checklist
 
-- [ ] Laptop run finished and summarised (SmolLM2, 6 non-maths scouts, `outputs_general/`).
+- [x] Laptop run finished and summarised (SmolLM2: general vs maths guidance, 3 seeds; report linked in the README).
 - [ ] Rented machine: `ALL TESTS PASSED` on 2 GPUs, Granite smoke scout fits.
-- [ ] 9 scouts, same steps and GPU count.
-- [ ] Leave-one-out matrices for 2-3 targets + their random versions.
-- [ ] Experiments: baseline / GTL / random / old GTL on 5, 50 and 200 texts; then 3 seeds for the final table.
+- [ ] 9 domain scouts + 6 maths scouts, same steps and GPU count.
+- [ ] Leave-one-out matrix + maths matrix, each with its random version.
+- [ ] Experiments: baseline / GTL general / random general / GTL maths / random maths on 5, 50 and 200 texts, 3 seeds.
 - [ ] Publish `granite_all.pt` with its card, only if leave-one-out GTL beats the random mask.
