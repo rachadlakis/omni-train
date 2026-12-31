@@ -281,16 +281,17 @@ document.getElementById("gbars").innerHTML = th.map(t => `<div class="grp"><div 
 
 // curves: one SVG per data size
 const box = document.getElementById("curves");
-box.innerHTML = sizes.map(s => `<figure style="margin:0"><h3>${s} training texts</h3><svg id="c${s}" height="230" role="img" aria-label="Validation loss per epoch, ${s} training texts"></svg></figure>`).join("");
+box.innerHTML = sizes.map(s => `<figure style="margin:0"><h3>${s} training texts</h3><svg id="c${s}" height="250" role="img" aria-label="Validation loss per epoch, ${s} training texts"></svg></figure>`).join("");
 const draw = () => sizes.forEach(s => {
-  const svg = document.getElementById("c" + s), W = svg.clientWidth || 320, H = 230, L = 40, R = 8, T = 8, B = 26;
+  const svg = document.getElementById("c" + s), W = svg.clientWidth || 320, H = 250, L = 40, R = 8, T = 8, B = 44;
   const rs = present.map(m => ({m, r: run(s, m.id)})).filter(x => x.r);
   const ys = rs.flatMap(x => x.r.val), y0 = Math.min(...ys) - 0.01, y1 = Math.max(...ys) + 0.01;
   const xmax = Math.max(...rs.map(x => x.r.val.length - 1));
   const X = e => L + (W - L - R) * e / xmax, Y = v => T + (H - T - B) * (y1 - v) / (y1 - y0);
   let g = "";
   for (let i = 0; i <= 4; i++) { const v = y0 + (y1 - y0) * i / 4; g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`; }
-  [0, Math.round(xmax / 2), xmax].forEach(e => g += `<text x="${X(e)}" y="${H - 6}" text-anchor="middle">${e}</text>`);
+  [0, Math.round(xmax / 2), xmax].forEach(e => g += `<text x="${X(e)}" y="${H - 26}" text-anchor="middle">${e}</text>`);
+  g += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">Epoch</text>`;
   rs.forEach(({m, r}) => {
     g += `<polyline fill="none" stroke="${m.c}" stroke-width="2" points="${r.val.map((v, e) => X(e) + "," + Y(v)).join(" ")}"/>`;
     g += `<circle cx="${X(r.best_epoch)}" cy="${Y(r.best)}" r="3.5" fill="${m.c}"/>`;
