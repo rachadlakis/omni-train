@@ -13,7 +13,7 @@ check, and bringing the results back. Plan on **about 1.5 to 2.5 hours of machin
 | 2. NCCL | all-reduce, all-gather, reduce-scatter, broadcast: correctness and bandwidth | NCCL only runs on GPUs |
 | 3. unit tests | the normal `pytest` suite | checks the install |
 | 4. `-m dist` on NCCL | 5D layouts and SFT / DPO / GRPO / **PPO** under DDP **and FSDP** give the same loss and every parameter's gradient as one process | FSDP2 cannot run on CPU (torch 2.6), so the FSDP cases have **never run** |
-| 5. smoke | real `train.py` runs: DDP / FSDP on 2 and 4 GPUs, save + resume, QLoRA, LoRA, bf16, HF export, GRPO and PPO on DDP and FSDP, 5D (TP, PP, CP, ZeRO-1, MoE), vision / detection / VLM | multi-GPU training has never run on real hardware |
+| 5. smoke | real `train.py` runs: DDP / FSDP on 2 and 4 GPUs, save + resume, QLoRA, LoRA, bf16, HF export, GRPO and PPO on DDP and FSDP, 5D (TP, PP, CP, ZeRO-1, MoE), vision / detection / VLM | multi-GPU training was run on 4 GPUs by the author, but these checks have never run on real hardware |
 | 6. `strategy: auto` | what the advisor picks for these GPUs, then `launch.sh` runs it | it reads the real GPUs |
 | 7. benchmark | seconds per step and peak memory of solo / DDP / FSDP on 1, 2, 4 GPUs (full, LoRA, PPO), next to the planner's prediction | the planner's speed numbers have never been measured beyond one RTX 4050 |
 

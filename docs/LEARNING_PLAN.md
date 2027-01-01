@@ -204,7 +204,7 @@ address to a running job in 15.
 
 - **Do:**
   - [ ] First write down your predictions: bandwidth, step time and memory for solo, DDP and FSDP.
-  - [ ] Follow [GPU_RUNBOOK.md](GPU_RUNBOOK.md). Allow 1.5 to 2.5 hours on 2 GPUs. These paths have never run on real
+  - [ ] Follow [GPU_RUNBOOK.md](GPU_RUNBOOK.md). Allow 1.5 to 2.5 hours on 2 GPUs. These checks have never run on real
     multi-GPU hardware, so expect to find real bugs.
   - [ ] Make one table: predicted, planner, measured. Explain every large gap.
 
