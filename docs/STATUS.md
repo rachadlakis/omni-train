@@ -15,6 +15,7 @@ Written 2026-12-17, when work paused. Everything is on GitHub on `main`, the onl
 | HF export (merged LoRA; adapter-only for quantized runs) | done | `omni_train/export.py`, `scripts/merge_lora.py` |
 | Web console + REST API (wizard, queue, capacity map, compare, logs, SLURM/remote launch) | done. Runs offline. | `ui/` |
 | SLURM multi-node launch | done, not tried on a real cluster | `scripts/slurm_train.sh`, `scripts/launch_slurm.py` |
+| Multi-GPU training | run by the author on 4 GPUs. The setup (GPU type, model, strategy) was not recorded, and the GPU runbook below has not been run. | `train.py` |
 | GPU runbook: one script that checks everything CI can't | written, **never run** | `scripts/gpu_check.sh`, `scripts/gpu_bench.py`, `docs/GPU_RUNBOOK.md` |
 | Study: fine-tuning, post-training and deploying Amazon Ergo (1.1T MoE) | written, with a roadmap | `docs/studies/ergo/` |
 
@@ -22,7 +23,7 @@ Tests: 635 unit tests, 16 e2e tests (the real `train.py` on CPU) and the `-m dis
 
 ## 2. What has never been verified
 
-- **Real multi-GPU hardware.** All DDP/FSDP/5d multi-process tests ran on CPU (gloo). FSDP's `-m dist` cases need at least 2 GPUs and have never run.
+- **The multi-process test suite on real GPUs.** All DDP/FSDP/5d multi-process tests ran on CPU (gloo). FSDP's `-m dist` cases need at least 2 GPUs and have never run.
 - **Planner timing on any GPU other than an RTX 4050.** On that GPU, measured step times were about 1.7× slower than the planner's estimate (SFT LoRA, Qwen 0.5B: 0.262 s/step measured, 0.152 s/step estimated). Memory figures are calibrated on measured peaks.
 - **SLURM on a real controller.**
 
